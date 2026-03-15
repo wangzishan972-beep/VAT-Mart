@@ -229,7 +229,7 @@ def pose2exp_coordinate(pose):
 
     omega, theta = rot2so3(pose[:3, :3])
     ss = skew(omega)
-    inv_left_jacobian = np.eye(3, dtype=np.float) / theta - 0.5 * ss + (
+    inv_left_jacobian = np.eye(3, dtype=np.float64) / theta - 0.5 * ss + (
             1.0 / theta - 0.5 / np.tan(theta / 2)) * ss @ ss
     v = inv_left_jacobian @ pose[:3, 3]
     return np.concatenate([omega, v]), theta

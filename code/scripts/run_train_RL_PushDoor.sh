@@ -1,8 +1,9 @@
-xvfb-run -a python RL_train_push_door_mp.py \
+# 有 GUI：去掉 xvfb-run；无显示器/服务器：用 xvfb-run -a
+python RL_train_push_door_mp.py \
     --primact_type pushing  \
     --action_type PushDoor  \
-    --out_dir /home/username/VAT_Mart/VAT_Data/ \
-    --trial_id xxx \
+    --out_dir /home/wzs/项目/VAT-Mart/data/ \
+    --trial_id 1 \
     --batch_size 512  \
     --replay_buffer_size 2048  \
     --pos_range 0.4  \
@@ -38,4 +39,5 @@ xvfb-run -a python RL_train_push_door_mp.py \
     --num_steps 4 \
     --task_succ_margin 0.10 \
     --all_shape \
-    --num_processes 10
+    --num_processes 1 \
+    --max_epoch 10000

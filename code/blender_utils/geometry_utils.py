@@ -539,7 +539,7 @@ def detect_connected_component(vertices, faces, face_labels=None):
 
         face_id_list.append([key1, key2, key3])
 
-    face_used = np.zeros((num_faces), dtype=np.bool);
+    face_used = np.zeros((num_faces), dtype=np.bool_);
     face_seg_id = np.zeros((num_faces), dtype=np.int32); cur_id = 0;
 
     new_part = False
@@ -577,7 +577,7 @@ def propagate_pts_seg_from_another_pts(ori_pts, ori_seg, tar_pts):
     return ori_seg[idx]
 
 def remove_isolated_vertices(v, f):
-    used = np.zeros((v.shape[0]+1), dtype=np.bool)
+    used = np.zeros((v.shape[0]+1), dtype=np.bool_)
     for i in range(f.shape[0]):
         used[f[i, 0]] = True
         used[f[i, 1]] = True

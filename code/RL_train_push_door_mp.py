@@ -80,6 +80,7 @@ parser.add_argument('--RL_ckpt_dir', type=str)
 parser.add_argument('--RL_load_epoch', type=int)
 parser.add_argument('--num_processes', type=int, default=1)
 parser.add_argument('--save_td3_epoch', type=int, default=10)
+parser.add_argument('--max_epoch', type=int, default=0, help='max epochs to run, 0=infinite')
 
 parser.add_argument('--push_drawer', type=int, default=0)
 parser.add_argument('--action_type', type=str, default='xxx')
@@ -91,14 +92,18 @@ args = parser.parse_args()
 def check_shape_valid(shape_id):
     exclusive_cabinet_shape_id_list = ['41452', '45166', '45323', '45503', '45642', '45690', '45855', '45910', '45915', '45922', '46019', '46044', '46092', '46107', '46108', '46127', '46132', '46166', '46180', '46403', '46408', '46417', '46430', '46439', '46481', '46699', '46768', '46922', '46944', '47185', '47254', '47388', '47391', '47419', '47585', '47601', '47632', '47686', '47729', '47954', '47963', '48036', '48063', '48167', '48479', '48686', '48700', '48878']
     exclusive_microwave_shape_id_list = ['7306', '7273', '7292']
+    # shapes with convex hull mesh errors (coplanar points, etc.)
+    exclusive_mesh_fail_shape_id_list = ['48721']
     if shape_id in exclusive_cabinet_shape_id_list:
         return False
     if shape_id in exclusive_microwave_shape_id_list:
         return False
+    if shape_id in exclusive_mesh_fail_shape_id_list:
+        return False
     return True
 
 
-def run_an_RL(idx_process, args, transition_Q, epoch_Q, decay_Q):
+def run_an_RL(idx_process, args, transition_Q, epoch_Q, decay_Q, max_epoch=0):
 
     microwave_id_link_dict = {
         "7119": "link_0",
@@ -171,7 +176,7 @@ def run_an_RL(idx_process, args, transition_Q, epoch_Q, decay_Q):
             cat_shape_id_list[cat].append(shape_id)
             val_cat_shape_id_list[cat].append(shape_id)
 
-    EP_MAX = 1000000
+    EP_MAX = max_epoch if max_epoch > 0 else 1000000
     hidden_dim = 512
     policy_target_update_interval = 3 # delayed update for the policy network and target networks
     DETERMINISTIC = True  # DDPG: deterministic policy gradient
@@ -292,10 +297,16 @@ def run_an_RL(idx_process, args, transition_Q, epoch_Q, decay_Q):
             while check_shape_valid(shape_id) is False:
                 shape_id = train_cat_shape_id_list[selected_cat][random.randint(0, len_train_shape[selected_cat] - 1)]
 
+        print('[P%d] Epoch %d: loading shape=%s cat=%s' % (idx_process, epoch, shape_id, selected_cat), flush=True)
         object_urdf_fn = '../data/where2act_original_sapien_dataset/%s/mobility_vhacd.urdf' % shape_id
         target_part_state = args.target_part_state
-        joint_angles = env.load_object(object_urdf_fn, object_material, state=target_part_state,
-                                                              target_part_id=-1)
+        try:
+            joint_angles = env.load_object(object_urdf_fn, object_material, state=target_part_state,
+                                                                  target_part_id=-1)
+        except Exception as e:
+            print('[P%d] Failed to load shape=%s cat=%s: %s' % (idx_process, shape_id, selected_cat, str(e)), flush=True)
+            flog.close()
+            continue
         env.render()
 
         still_timesteps = 0
@@ -321,11 +332,12 @@ def run_an_RL(idx_process, args, transition_Q, epoch_Q, decay_Q):
             wait_timesteps += 1
 
         if still_timesteps < 500:
-            print('Object Not Still!\n')
+            print('[P%d] Object Not Still! shape=%s cat=%s (still=%d wait=%d)' % (idx_process, shape_id, selected_cat, still_timesteps, wait_timesteps), flush=True)
             env.scene.remove_articulation(env.object)
             flog.close()
             continue
 
+        print('[P%d] Object settled. shape=%s (wait=%d steps)' % (idx_process, shape_id, wait_timesteps), flush=True)
         ### use the GT vision
         rgb, depth = cam.get_observation()
         # cam_XYZA_id1, cam_XYZA_id2, cam_XYZA_pts = cam.compute_camera_XYZA(depth)
@@ -338,6 +350,7 @@ def run_an_RL(idx_process, args, transition_Q, epoch_Q, decay_Q):
         # sample a pixel to interact
         xs, ys = np.where(gt_movable_link_mask > 0)
         if len(xs) == 0:
+            print('[P%d] Skip: no movable pixels shape=%s' % (idx_process, shape_id), flush=True)
             env.scene.remove_articulation(env.object)
             flog.close()
             continue
@@ -360,6 +373,7 @@ def run_an_RL(idx_process, args, transition_Q, epoch_Q, decay_Q):
             link_name = env.target_object_part_actor_link.name
             joint_axes = env.get_target_part_axes_new(target_part_id=target_part_id)
         if (tot_trial >= 50):
+            print('[P%d] Skip: no valid revolute part after 50 trials shape=%s' % (idx_process, shape_id), flush=True)
             env.scene.remove_articulation(env.object)
             flog.close()
             continue
@@ -393,10 +407,12 @@ def run_an_RL(idx_process, args, transition_Q, epoch_Q, decay_Q):
         # sample a pixel to interact
         xs, ys = np.where(gt_movable_link_mask > 0)
         if len(xs) == 0:
+            print('[P%d] Skip: no movable pixels on target part shape=%s' % (idx_process, shape_id), flush=True)
             env.scene.remove_articulation(env.object)
             flog.close()
             continue
 
+        print('[P%d] Task: shape=%s target_part=%d task=%.1f deg joint=[%.1f,%.1f]' % (idx_process, shape_id, target_part_id, task_degree, joint_angle_lower_degree, joint_angle_upper_degree), flush=True)
         env.render()
         idx = np.random.randint(len(xs))
         x, y = xs[idx], ys[idx]
@@ -548,7 +564,8 @@ def run_an_RL(idx_process, args, transition_Q, epoch_Q, decay_Q):
         start_target_part_qpos = env.get_target_part_qpos()
         try:
             robot.move_to_target_pose(end_rotmat, 2000)
-        except Exception:
+        except Exception as e:
+            print('[P%d] Pre-push exception shape=%s: %s' % (idx_process, shape_id, str(e)), flush=True)
             env.scene.remove_articulation(env.object)
             env.scene.remove_articulation(robot.robot)
             flog.close()
@@ -556,18 +573,20 @@ def run_an_RL(idx_process, args, transition_Q, epoch_Q, decay_Q):
         robot.wait_n_steps(600)
         end_target_part_qpos = env.get_target_part_qpos()
         radian_dis = radian2degree(end_target_part_qpos - start_target_part_qpos)
+        print('[P%d] Pre-push: radian_dis=%.2f deg (need <=-2 for close, >=2 for open)' % (idx_process, radian_dis), flush=True)
         if args.open_door:
             if radian_dis < 2:
+                print('[P%d] Skip: pre-push door moved <2 deg (%.2f) shape=%s' % (idx_process, radian_dis, shape_id), flush=True)
                 env.scene.remove_articulation(env.object)
                 env.scene.remove_articulation(robot.robot)
                 flog.close()
                 continue
         else:
             if radian_dis > -2:
+                print('[P%d] Skip: pre-push door opened instead of closed (%.2f deg) shape=%s' % (idx_process, radian_dis, shape_id), flush=True)
                 env.scene.remove_articulation(env.object)
                 env.scene.remove_articulation(robot.robot)
                 flog.close()
-                print("in fact open door")
                 continue
         env.scene.remove_articulation(robot.robot)
 
@@ -633,6 +652,9 @@ def run_an_RL(idx_process, args, transition_Q, epoch_Q, decay_Q):
             for step_idx in range(num_steps):
                 next_qpos = td3.policy_net.get_action(cur_state, deterministic=DETERMINISTIC, explore_noise_scale=explore_noise_scale)
                 waypoint = next_qpos.detach().cpu().numpy()
+                cur_door_qpos = env.get_target_part_qpos()
+                cur_dis = radian2degree(np.abs((init_target_part_qpos - task) - cur_door_qpos))
+                print('[P%d] Step %d/%d: door_qpos=%.2f deg dis_to_target=%.2f deg waypoint=%s' % (idx_process, step_idx+1, num_steps, radian2degree(cur_door_qpos), cur_dis, np.array2string(waypoint, precision=2)), flush=True)
 
                 # get rotmat and move
                 final_rotmat = start_rotmat.copy()
@@ -718,6 +740,7 @@ def run_an_RL(idx_process, args, transition_Q, epoch_Q, decay_Q):
                 gripper_ctpt_distance = np.linalg.norm(now_contact_point_position - now_gripper_finger_position)
                 # penalty if gripper far from contact point, (add extra penalty)
                 reward -= 150 * gripper_ctpt_distance
+                print('[P%d]   -> after move: door=%.2f deg dis=%.2f gripper_ctpt=%.3f reward=%.2f' % (idx_process, radian2degree(env.get_target_part_qpos()), radian2degree(distance), gripper_ctpt_distance, reward), flush=True)
                 tot_penalty -= 150 * gripper_ctpt_distance
                 if gripper_ctpt_distance > threshold_gripper_distance:
                     reward -= 300
@@ -734,9 +757,11 @@ def run_an_RL(idx_process, args, transition_Q, epoch_Q, decay_Q):
                     tot_done_epoch += 1
                     # export SUCC GIF Image
                     try:
-                        imageio.mimsave(os.path.join(result_succ_dir, '%d_%d_%.3f_%.3f_%.3f_%.3f_%d_%s_%s_%.3f.gif' % (tot_done_epoch, idx_process, task_degree, radian2degree(init_target_part_qpos), radian2degree(joint_angle_lower), radian2degree(joint_angle_upper), step_idx+1, selected_cat, shape_id, gripper_ctpt_distance)), succ_images)
-                    except:
-                        pass
+                        gif_path = os.path.join(result_succ_dir, '%d_%d_%.3f_%.3f_%.3f_%.3f_%d_%s_%s_%.3f.gif' % (tot_done_epoch, idx_process, task_degree, radian2degree(init_target_part_qpos), radian2degree(joint_angle_lower), radian2degree(joint_angle_upper), step_idx+1, selected_cat, shape_id, gripper_ctpt_distance))
+                        imageio.mimsave(gif_path, succ_images)
+                        print('[P%d] GIF saved: %s' % (idx_process, gif_path), flush=True)
+                    except Exception as e:
+                        print('[P%d] GIF save failed: %s' % (idx_process, str(e)), flush=True)
 
                 elif step_idx == num_steps - 1:
                     stop = True
@@ -787,6 +812,7 @@ def run_an_RL(idx_process, args, transition_Q, epoch_Q, decay_Q):
             out_info['result'] = 'VALID'
             out_info['final_target_part_qpos'] = env.get_target_part_qpos()
             out_info['part_motion'] = out_info['final_target_part_qpos'] - out_info['start_target_part_qpos']
+            print('[P%d] SUCC shape=%s motion=%.2f deg ep_r=%.2f' % (idx_process, shape_id, radian2degree(out_info['part_motion']), ep_r), flush=True)
             out_info['part_motion_degree'] = out_info['part_motion'] * 180.0 / 3.1415926535
         else:
             out_info['result'] = 'INVALID'
@@ -794,7 +820,7 @@ def run_an_RL(idx_process, args, transition_Q, epoch_Q, decay_Q):
                 out_info['result'] = 'CONTACT_ERROR'
             out_info['part_motion'] = 0.0
             out_info['part_motion_degree'] = 0.0
-            print('contact_error')
+            print('[P%d] FAIL shape=%s result=%s' % (idx_process, shape_id, out_info['result']), flush=True)
             flog.close()
             env.scene.remove_articulation(env.object)
             continue
@@ -820,6 +846,7 @@ def run_an_RL(idx_process, args, transition_Q, epoch_Q, decay_Q):
         traj_info = [final_distance, ep_r, final_reward, tot_penalty, tot_guidance]
         cam_XYZA_list = [cam_XYZA_id1, cam_XYZA_id2, cam_XYZA_pts, cam_XYZA]
         transition_Q.put([idx_process, transition_list, waypoints, success_traj, traj_info, out_info, cam_XYZA_list, gt_all_movable_link_mask, gt_movable_link_mask])
+        print('[P%d] Trajectory sent to main: %d transitions success_traj=%s' % (idx_process, len(transition_list), success_traj), flush=True)
 
         flog.close()
         env.scene.remove_articulation(env.object)
@@ -846,9 +873,11 @@ trans_q = mp.Queue()
 epoch_q = mp.Queue()
 decay_q = mp.Queue()
 
+processes = []
 for idx_process in range(args.num_processes):
-    p = mp.Process(target=run_an_RL, args=(idx_process, args, trans_q, epoch_q, decay_q))
+    p = mp.Process(target=run_an_RL, args=(idx_process, args, trans_q, epoch_q, decay_q, args.max_epoch))
     p.start()
+    processes.append(p)
 
 device = args.device
 if not torch.cuda.is_available():
@@ -925,6 +954,13 @@ task_succ_margin = args.task_succ_margin
 
 t0 = time.time()
 while True:
+    # 检查是否达到 max_epoch 或所有子进程已结束
+    if args.max_epoch > 0 and epoch >= args.max_epoch:
+        print('Reached max_epoch=%d, stopping.' % args.max_epoch, flush=True)
+        break
+    if all(not p.is_alive() for p in processes) and trans_q.empty():
+        print('All processes finished, stopping.', flush=True)
+        break
     if not trans_q.empty():
         epoch += 1
         if epoch % args.save_td3_epoch == 0:
@@ -1067,5 +1103,8 @@ while True:
 
         t0 = time.time()
 
-
+# 主循环结束后等待子进程
+for p in processes:
+    p.join(timeout=10)
+print('Training finished.')
 

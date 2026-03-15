@@ -3,14 +3,14 @@ python train_3d_task_critic.py \
     --model_version model_3d_task_critic \
     --primact_type pushing \
     --action_type PushDoor \
-    --offline_data_dir /home/username/VAT_Mart/VAT_Data/RL_PushDoor_trial_id/TRAIN1   \
-    --offline_data_dir2 /home/username/VAT_Mart/VAT_Data/RL_PushDoorCUR_trial_id/TRAIN_CUR_500   \
-    --offline_data_dir3 /home/username/VAT_Mart/VAT_Data/RL_PushDoorCUR_trial_id/TRAIN_CUR_1000   \
-    --offline_data_dir4 /home/username/VAT_Mart/VAT_Data/RL_PushDoorCUR_trial_id/TRAIN_CUR_1500   \
-    --offline_data_dir5 /home/username/VAT_Mart/VAT_Data/RL_PushDoorCUR_trial_id/TRAIN_CUR_2000   \
-    --offline_data_dir6 /home/username/VAT_Mart/VAT_Data/RL_PushDoorCUR_trial_id/TRAIN_CUR_2500   \
-    --offline_data_dir7 /home/username/VAT_Mart/VAT_Data/RL_PushDoorCUR_trial_id/TRAIN_CUR_3000   \
-    --val_data_dir /home/username/VAT_Mart/VAT_Data/RL_PushDoor_trial_id/EVAL1 \
+    --offline_data_dir /home/wzs/项目/VAT-Mart/data/RL_PushDoor_trial_id/TRAIN1   \
+    --offline_data_dir2 /home/wzs/项目/VAT-Mart/data/RL_PushDoorCUR_trial_id/TRAIN_CUR_500   \
+    --offline_data_dir3 /home/wzs/项目/VAT-Mart/data/RL_PushDoorCUR_trial_id/TRAIN_CUR_1000   \
+    --offline_data_dir4 /home/wzs/项目/VAT-Mart/data/RL_PushDoorCUR_trial_id/TRAIN_CUR_1500   \
+    --offline_data_dir5 /home/wzs/项目/VAT-Mart/data/RL_PushDoorCUR_trial_id/TRAIN_CUR_2000   \
+    --offline_data_dir6 /home/wzs/项目/VAT-Mart/data/RL_PushDoorCUR_trial_id/TRAIN_CUR_2500   \
+    --offline_data_dir7 /home/wzs/项目/VAT-Mart/data/RL_PushDoorCUR_trial_id/TRAIN_CUR_3000   \
+    --val_data_dir /home/wzs/项目/VAT-Mart/data/RL_PushDoor_trial_id/EVAL1 \
     --buffer_max_num 512  \
     --feat_dim 128   \
     --num_steps 5    \

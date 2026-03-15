@@ -1,0 +1,30 @@
+[project]
+name = "vat-mart"
+version = "0.1.0"
+description = "VAT-Mart: Learning Visual Action Trajectory Proposals for Manipulating 3D ARTiculated Objects"
+readme = "README.md"
+requires-python = ">=3.8,<3.9"
+dependencies = [
+    "pip",
+    "h5py",
+    "imageio",
+    "matplotlib",
+    "opencv-python",
+    "Pillow",
+    "progressbar2",
+    "requests",
+    "scipy",
+    "transforms3d",
+    "torch",
+    "torchvision",
+    "tensorboardX",
+    "trimesh",
+    "numpy",
+]
+
+# 使用国内 PyPI 镜像加速（清华源）
+[[tool.uv.index]]
+name = "tsinghua"
+url = "https://pypi.tuna.tsinghua.edu.cn/simple"
+default = true
+

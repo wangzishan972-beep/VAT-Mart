@@ -85,7 +85,7 @@ parser.add_argument('--critic_exp_dir', type=str, default=None, help='critic_exp
 
 # critic's args
 parser.add_argument('--critic_model_version', type=str, help='model def file')
-parser.add_argument('--critic_log_dir', type=str, default='/home/username/VAT_Mart/VAT_Data', help='exp logs directory')
+parser.add_argument('--critic_log_dir', type=str, default='/home/wzs/项目/VAT-Mart/data', help='exp logs directory')
 parser.add_argument('--critic_exp_suffix', type=int)
 parser.add_argument('--critic_load_epoch', type=str, default='best')
 parser.add_argument('--critic_batch_size', type=int, default=32)

@@ -7,6 +7,9 @@ BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 from quaternion import qrot
 from colors import colors
 
+# Blender: use BLENDER_EXECUTABLE env var, or 'blender' from PATH
+BLENDER_CMD = os.environ.get('BLENDER_EXECUTABLE', 'blender')
+
 cube_mesh = load_obj(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'cube.obj'), no_normal=True)
 cube_v_torch = torch.from_numpy(cube_mesh['vertices'])
 cube_v = cube_mesh['vertices'] / 100
@@ -41,9 +44,9 @@ def render_pts(out_fn, pts, blender_fn='camera.blend', highlight_id=None):
     with open(out_fn+'.mtl', 'w') as fout:
         fout.write('newmtl f0\nKd 0 0 1\n')
         fout.write('newmtl f1\nKd 1 0 0\n')
-    cmd = 'cd %s && /home/user/blender-2.79-linux-glibc219-x86_64/blender -noaudio --background %s --python render_blender.py %s %s > /dev/null' \
+    cmd = 'cd %s && %s -noaudio --background %s --python render_blender.py %s %s > /dev/null' \
             % (os.path.join(os.path.dirname(os.path.abspath(__file__))), \
-            blender_fn, out_fn+'.obj', out_fn)
+            BLENDER_CMD, blender_fn, out_fn+'.obj', out_fn)
     # print("cmd:", cmd)
     call(cmd, shell=True)
 
@@ -76,9 +79,9 @@ def render_pts_highlight_points(out_fn, pts, blender_fn='camera.blend', highligh
     with open(out_fn+'.mtl', 'w') as fout:
         fout.write('newmtl f0\nKd 0 0 1\n')
         fout.write('newmtl f1\nKd 1 0 0\n')
-    cmd = 'cd %s && home/user/blender-2.79-linux-glibc219-x86_64/blender -noaudio --background %s --python render_blender.py %s %s > /dev/null' \
+    cmd = 'cd %s && %s -noaudio --background %s --python render_blender.py %s %s > /dev/null' \
             % (os.path.join(os.path.dirname(os.path.abspath(__file__))), \
-            blender_fn, out_fn+'.obj', out_fn)
+            BLENDER_CMD, blender_fn, out_fn+'.obj', out_fn)
     call(cmd, shell=True)
 
 """
@@ -106,9 +109,9 @@ def render_part_pts(out_fn, pts, blender_fn='camera.blend'):
         fmtl.write('newmtl f%d\nKd %f %f %f\n' % (pid, colors[pid][0], colors[pid][1], colors[pid][2]))
     fobj.close()
     fmtl.close()
-    cmd = 'cd %s && blender -noaudio --background %s --python render_blender.py %s %s > /dev/null' \
+    cmd = 'cd %s && %s -noaudio --background %s --python render_blender.py %s %s > /dev/null' \
             % (os.path.join(os.path.dirname(os.path.abspath(__file__))), \
-            blender_fn, out_fn+'.obj', out_fn)
+            BLENDER_CMD, blender_fn, out_fn+'.obj', out_fn)
     call(cmd, shell=True)
 
 def render_box(out_fn, box):
@@ -124,9 +127,9 @@ def render_box(out_fn, box):
             fout.write('usemtl f%d\n' % i)
             fout.write('f %d %d %d\n' % (cube_f[2*i, 0], cube_f[2*i, 1], cube_f[2*i, 2]))
             fout.write('f %d %d %d\n' % (cube_f[2*i+1, 0], cube_f[2*i+1, 1], cube_f[2*i+1, 2]))
-    cmd = 'cd %s && blender -noaudio --background camera_centered.blend --python render_blender.py %s %s > /dev/null' \
+    cmd = 'cd %s && %s -noaudio --background camera_centered.blend --python render_blender.py %s %s > /dev/null' \
             % (os.path.join(os.path.dirname(os.path.abspath(__file__))), \
-            out_fn+'.obj', out_fn)
+            BLENDER_CMD, out_fn+'.obj', out_fn)
     call(cmd, shell=True)
 
 def render_boxes(out_fn, boxes):
@@ -143,9 +146,9 @@ def render_boxes(out_fn, boxes):
                 fout.write('usemtl f%d\n' % i)
                 fout.write('f %d %d %d\n' % (cube_f[2*i, 0]+8*j, cube_f[2*i, 1]+8*j, cube_f[2*i, 2]+8*j))
                 fout.write('f %d %d %d\n' % (cube_f[2*i+1, 0]+8*j, cube_f[2*i+1, 1]+8*j, cube_f[2*i+1, 2]+8*j))
-    cmd = 'cd %s && blender -noaudio --background camera_centered.blend --python render_blender.py %s %s > /dev/null' \
+    cmd = 'cd %s && %s -noaudio --background camera_centered.blend --python render_blender.py %s %s > /dev/null' \
             % (os.path.join(os.path.dirname(os.path.abspath(__file__))), \
-            out_fn+'.obj', out_fn)
+            BLENDER_CMD, out_fn+'.obj', out_fn)
     call(cmd, shell=True)
 
 def render_box_with_rot_mat(out_fn, box):
@@ -161,8 +164,8 @@ def render_box_with_rot_mat(out_fn, box):
             fout.write('usemtl f%d\n' % i)
             fout.write('f %d %d %d\n' % (cube_f[2*i, 0], cube_f[2*i, 1], cube_f[2*i, 2]))
             fout.write('f %d %d %d\n' % (cube_f[2*i+1, 0], cube_f[2*i+1, 1], cube_f[2*i+1, 2]))
-    cmd = 'cd %s && blender -noaudio --background camera_centered.blend --python render_blender.py %s %s > /dev/null' \
+    cmd = 'cd %s && %s -noaudio --background camera_centered.blend --python render_blender.py %s %s > /dev/null' \
             % (os.path.join(os.path.dirname(os.path.abspath(__file__))), \
-            out_fn+'.obj', out_fn)
+            BLENDER_CMD, out_fn+'.obj', out_fn)
     call(cmd, shell=True)
 

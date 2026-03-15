@@ -1,8 +1,8 @@
 xvfb-run -a python td3_collect_push_door.py \
     --primact_type pushing  \
     --action_type PushDoor \
-    --out_dir /home/username/VAT_Mart/VAT_Data/ \
-    --trial_id xxx \
+    --out_dir /home/wzs/项目/VAT-Mart/data/ \
+    --trial_id 1 \
     --replay_buffer_size 2048  \
     --pos_range 0.4  \
     --guidance_reward 300.0 \
@@ -28,4 +28,4 @@ xvfb-run -a python td3_collect_push_door.py \
     --degree_uplimit 1500 \
     --closeDoor_uplimit 1000 \
     --num_processes 10 \
-    --saved_epoch 5000
+    --saved_epoch 4780

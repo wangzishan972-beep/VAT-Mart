@@ -1,10 +1,10 @@
 xvfb-run -a python td3_train_push_pull_door_curiosityDriven_mp.py \
     --primact_type pushing  \
     --action_type PushDoor \
-    --out_dir /home/username/VAT_Mart/VAT_Data/ \
-    --trial_id xxx  \
+    --out_dir /home/wzs/项目/VAT-Mart/data/ \
+    --trial_id 1  \
     --random_seed 61  \
-    --RL_ckpt_dir /home/username/VAT_Mart/VAT_Data/RL_PushDoor_trial_id \
+    --RL_ckpt_dir /home/wzs/项目/VAT-Mart/data/RL_PushDoor_trial_id \
     --RL_load_epoch 5000  \
     --critic_model_version  model_3d_task_critic \
     --critic_exp_suffix exp_suffix \
