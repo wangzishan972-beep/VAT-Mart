@@ -4,11 +4,9 @@ xvfb-run -a python td3_train_push_pull_door_curiosityDriven_mp.py \
     --out_dir /home/wzs/项目/VAT-Mart/data/ \
     --trial_id 1  \
     --random_seed 61  \
-    --RL_ckpt_dir /home/wzs/项目/VAT-Mart/data/RL_PushDoor_trial_id \
-    --RL_load_epoch 5000  \
+    --RL_ckpt_dir /home/wzs/项目/VAT-Mart/data/RL_PushDoor_1 \
     --critic_model_version  model_3d_task_critic \
-    --critic_exp_suffix exp_suffix \
-    --critic_load_epoch 50    \
+    --critic_exp_suffix 0 \
     --critic_feat_dim 128 \
     --batch_size 512  \
     --replay_buffer_size 2048  \
@@ -44,10 +42,10 @@ xvfb-run -a python td3_train_push_pull_door_curiosityDriven_mp.py \
     --critic_batch_size 32 \
     --coordinate_system world \
     --lbd_critic_penalty 500 \
-    --num_processes 12     \
+    --num_processes 2    \
     --no_gui
-
-
+    #--critic_load_epoch 50    \
+    #--RL_load_epoch 4780 \
 
 
 

@@ -5,14 +5,14 @@ python RL_train_push_door_mp.py \
     --out_dir /home/wzs/项目/VAT-Mart/data/ \
     --trial_id 1 \
     --batch_size 512  \
-    --replay_buffer_size 2048  \
+    --replay_buffer_size 100000  \
     --pos_range 0.4  \
     --explore_noise_scale 0.1 \
     --eval_noise_scale 0.1  \
     --noise_decay 0.5 \
     --decay_interval 500 \
-    --guidance_reward 300.0 \
-    --success_reward 500 \
+    --guidance_reward 10.0 \
+    --success_reward 50 \
     --q_lr 1e-4 \
     --policy_lr 1e-4  \
     --threshold 0.3 \

@@ -254,7 +254,13 @@ def critic_forward(batch, data_features, network, conf, \
 
     # prepare gt
     gt_result = torch.Tensor(batch[data_features.index('result')]).to(conf.device)  # B, True or False
-    gripper_img_target = torch.cat(batch[data_features.index('gripper_img_target')], dim=0).to(conf.device)     # B x 3 x H x W
+    # `gripper_img_target` is only used for visualization. Loading it for every forward
+    # pass is memory-heavy (B x 3 x H x W) and can cause CUDA OOM in RL+critic runs.
+    need_visu = (is_val and (not getattr(conf, "no_visu", False)) and epoch % conf.num_epoch_every_visu == 0 and batch_ind == 0)
+    if need_visu:
+        gripper_img_target = torch.cat(batch[data_features.index('gripper_img_target')], dim=0).to(conf.device)     # B x 3 x H x W
+    else:
+        gripper_img_target = None
 
     # for each type of loss, compute losses per data
     result_loss_per_data = network.critic.get_ce_loss(pred_result_logits, gt_result)
@@ -348,8 +354,9 @@ def critic_forward(batch, data_features, network, conf, \
                         cmd = 'cp -r %s %s' % (os.path.join(visu_dir, 'epoch-0000', 'input_pc'), out_dir)
                         call(cmd, shell=True)
                         # print('cmd: ', cmd)
-                    cur_gripper_img_target = (gripper_img_target[i].permute(1, 2, 0).cpu().numpy() * 255).astype(np.uint8)
-                    Image.fromarray(cur_gripper_img_target).save(os.path.join(gripper_img_target_dir, fn))
+                    if gripper_img_target is not None:
+                        cur_gripper_img_target = (gripper_img_target[i].permute(1, 2, 0).cpu().numpy() * 255).astype(np.uint8)
+                        Image.fromarray(cur_gripper_img_target).save(os.path.join(gripper_img_target_dir, fn))
                     with open(os.path.join(info_dir, fn.replace('.png', '.txt')), 'w') as fout:
                         fout.write('cur_dir: %s\n' % batch[data_features.index('cur_dir')][i])
                         fout.write('task_motion: %.5f, %.5f\n' % (task_motion[i].cpu().numpy(), calc_part_motion_degree(task_motion[i].cpu().numpy())))
@@ -427,7 +434,7 @@ if __name__ == '__main__':
 
 
     # training parameters
-    parser.add_argument('--epochs', type=int, default=10000)
+    parser.add_argument('--epochs', type=int, default=10000)#default=10000
     parser.add_argument('--buffer_max_num', type=int, default=20000)
     parser.add_argument('--batch_size', type=int, default=32)
     parser.add_argument('--lr', type=float, default=0.001)

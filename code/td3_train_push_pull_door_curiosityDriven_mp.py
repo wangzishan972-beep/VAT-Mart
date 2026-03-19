@@ -18,7 +18,7 @@ from camera import Camera
 from robots.panda_robot import Robot
 import random
 from data_iclr import SAPIENVisionDataset
-from train_3d_task_traj_critic_RL import critic_forward
+from train_3d_task_critic import critic_forward
 from tensorboardX import SummaryWriter
 from scipy.spatial.transform import Rotation as R
 import imageio
@@ -115,7 +115,7 @@ parser.add_argument('--RL_pretrained_id', type=int, default=0, help='trial id')
 parser.add_argument('--RL_ckpt_dir', type=str)
 parser.add_argument('--RL_load_epoch', type=str, default='best')
 parser.add_argument('--num_processes', type=int, default=1)
-parser.add_argument('--save_td3_epoch', type=int, default=10)
+parser.add_argument('--save_td3_epoch', type=int, default=100)
 parser.add_argument('--action_type', type=str, default='xxx')
 
 parser.add_argument('--task_succ_margin', type=float, default=0.10)
@@ -127,9 +127,13 @@ def check_shape_valid(shape_id):
 
     exclusive_cabinet_shape_id_list = ['41452', '45166', '45323', '45503', '45642', '45690', '45855', '45910', '45915', '45922', '46019', '46044', '46092', '46107', '46108', '46127', '46132', '46166', '46180', '46403', '46408', '46417', '46430', '46439', '46481', '46699', '46768', '46922', '46944', '47185', '47254', '47388', '47391', '47419', '47585', '47601', '47632', '47686', '47729', '47954', '47963', '48036', '48063', '48167', '48479', '48686', '48700', '48878']
     exclusive_microwave_shape_id_list = ['7306', '7273', '7292']
+    # shapes with convex hull / mesh cooking failures (coplanar points, etc.)
+    exclusive_mesh_fail_shape_id_list = ['48721']
     if shape_id in exclusive_cabinet_shape_id_list:
         return False
     if shape_id in exclusive_microwave_shape_id_list:
+        return False
+    if shape_id in exclusive_mesh_fail_shape_id_list:
         return False
     return True
 
@@ -372,8 +376,14 @@ def run_an_RL(idx_process, args, transition_Q, epoch_Q, decay_Q):
 
         object_urdf_fn = '../data/where2act_original_sapien_dataset/%s/mobility_vhacd.urdf' % shape_id
         target_part_state = args.target_part_state
-        joint_angles = env.load_object(object_urdf_fn, object_material, state=target_part_state,
-                                                              target_part_id=-1)
+        try:
+            joint_angles = env.load_object(
+                object_urdf_fn, object_material, state=target_part_state, target_part_id=-1
+            )
+        except Exception as e:
+            print(f'[P{idx_process}] Failed to load shape={shape_id} cat={selected_cat}: {e}', flush=True)
+            flog.close()
+            continue
         env.render()
 
         still_timesteps = 0
@@ -843,6 +853,11 @@ def run_an_RL(idx_process, args, transition_Q, epoch_Q, decay_Q):
                 now_contact_point_position = now_contact_point_position[:3]
 
                 now_state_door_dir = now_contact_point_position - state_joint_origins
+
+                # `now_qpos` is needed for gripper pose computation.
+                # It can be undefined for pushing episodes (only set in pulling init-grasp branch),
+                # so always refresh it from the robot before use.
+                now_qpos = robot.robot.get_qpos().tolist()
 
                 now_gripper_root_position = position_world - 0.15 * action_direction_world + now_qpos[0] * forward + now_qpos[1] * left + now_qpos[2] * up
 

@@ -3,8 +3,8 @@ python train_3d_task_critic.py \
     --model_version model_3d_task_critic \
     --primact_type pushing \
     --action_type PushDoor \
-    --offline_data_dir /home/wzs/项目/VAT-Mart/data/RL_PushDoor_trial_id/TRAIN1   \
-    --val_data_dir /home/wzs/项目/VAT-Mart/data/RL_PushDoor_trial_id/EVAL1 \
+    --offline_data_dir /home/wzs/项目/VAT-Mart/data/RL_PushDoor_1/TRAIN1   \
+    --val_data_dir /home/wzs/项目/VAT-Mart/data/RL_PushDoor_1/EVAL1 \
     --buffer_max_num 512  \
     --feat_dim 128   \
     --num_steps 5    \

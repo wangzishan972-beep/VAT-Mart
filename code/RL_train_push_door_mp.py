@@ -81,10 +81,16 @@ parser.add_argument('--RL_load_epoch', type=int)
 parser.add_argument('--num_processes', type=int, default=1)
 parser.add_argument('--save_td3_epoch', type=int, default=10)
 parser.add_argument('--max_epoch', type=int, default=0, help='max epochs to run, 0=infinite')
+parser.add_argument('--val_list', type=str, default=None,
+                    help='optional: path to validation shape list (shape_id cat per line); used only in eval_only mode')
 
 parser.add_argument('--push_drawer', type=int, default=0)
 parser.add_argument('--action_type', type=str, default='xxx')
 parser.add_argument('--rot_degree', type=float, default=30.0)
+
+# eval-only mode: load a fixed TD3 checkpoint and run episodes without training
+parser.add_argument('--eval_only', action='store_true', default=False,
+                    help='only run evaluation with a fixed TD3 checkpoint (no TD3 updates)')
 
 
 args = parser.parse_args()
@@ -228,7 +234,11 @@ def run_an_RL(idx_process, args, transition_Q, epoch_Q, decay_Q, max_epoch=0):
     replay_buffer_size = args.replay_buffer_size
     replay_buffer = ReplayBuffer(replay_buffer_size)
     td3 = TD3(replay_buffer, state_dim=state_dim, action_dim=action_dim, hidden_dim=hidden_dim, policy_target_update_interval=policy_target_update_interval, action_range=action_range, q_lr=args.q_lr, policy_lr=args.policy_lr, device=device, pred_world_xyz=args.pred_world_xyz, wp_rot=args.wp_rot).to(device)
-
+    if getattr(args, 'eval_only', False) and getattr(args, 'RL_ckpt_dir', None) and getattr(args, 'RL_load_epoch', None) is not None:
+        ckpt_path = os.path.join(args.RL_ckpt_dir, 'td3_%d' % args.RL_load_epoch)
+        print('[P%d] EvalOnly: loading TD3 from %s' % (idx_process, ckpt_path), flush=True)
+        td3.load_model(path=ckpt_path)
+        td3.eval()
 
     trial_id = args.trial_id
     primact_type = args.primact_type
@@ -286,16 +296,29 @@ def run_an_RL(idx_process, args, transition_Q, epoch_Q, decay_Q, max_epoch=0):
 
         flog = open(os.path.join(out_dir, '%s_log.txt' % str(idx_process)), 'a')
         env.flog = flog
-        selected_cat = all_cat_list[random.randint(0, len(all_cat_list) - 1)]
 
-        if args.all_shape:
-            shape_id = cat_shape_id_list[selected_cat][random.randint(0, len_shape[selected_cat] - 1)]
-            while check_shape_valid(shape_id) is False:
-                shape_id = cat_shape_id_list[selected_cat][random.randint(0, len_shape[selected_cat] - 1)]
+        # 在 eval_only + val_list 模式下，按验证集顺序遍历 shape，而不是随机采样
+        global eval_idx, val_shapes
+        # 确保子进程中也总能拿到默认的全局变量，避免 NameError
+        val_shapes = globals().get('val_shapes', None)
+        eval_idx = globals().get('eval_idx', 0)
+        if args.eval_only and val_shapes is not None:
+            if eval_idx >= len(val_shapes):
+                print('[P%d] EvalOnly: all val shapes processed (eval_idx=%d)' % (idx_process, eval_idx), flush=True)
+                flog.close()
+                break
+            shape_id, selected_cat = val_shapes[eval_idx]
+            eval_idx += 1
         else:
-            shape_id = train_cat_shape_id_list[selected_cat][random.randint(0, len_train_shape[selected_cat] - 1)]
-            while check_shape_valid(shape_id) is False:
+            selected_cat = all_cat_list[random.randint(0, len(all_cat_list) - 1)]
+            if args.all_shape:
+                shape_id = cat_shape_id_list[selected_cat][random.randint(0, len_shape[selected_cat] - 1)]
+                while check_shape_valid(shape_id) is False:
+                    shape_id = cat_shape_id_list[selected_cat][random.randint(0, len_shape[selected_cat] - 1)]
+            else:
                 shape_id = train_cat_shape_id_list[selected_cat][random.randint(0, len_train_shape[selected_cat] - 1)]
+                while check_shape_valid(shape_id) is False:
+                    shape_id = train_cat_shape_id_list[selected_cat][random.randint(0, len_train_shape[selected_cat] - 1)]
 
         print('[P%d] Epoch %d: loading shape=%s cat=%s' % (idx_process, epoch, shape_id, selected_cat), flush=True)
         object_urdf_fn = '../data/where2act_original_sapien_dataset/%s/mobility_vhacd.urdf' % shape_id
@@ -739,12 +762,13 @@ def run_an_RL(idx_process, args, transition_Q, epoch_Q, decay_Q, max_epoch=0):
 
                 gripper_ctpt_distance = np.linalg.norm(now_contact_point_position - now_gripper_finger_position)
                 # penalty if gripper far from contact point, (add extra penalty)
-                reward -= 150 * gripper_ctpt_distance
+                reward -= 10 * gripper_ctpt_distance
                 print('[P%d]   -> after move: door=%.2f deg dis=%.2f gripper_ctpt=%.3f reward=%.2f' % (idx_process, radian2degree(env.get_target_part_qpos()), radian2degree(distance), gripper_ctpt_distance, reward), flush=True)
-                tot_penalty -= 150 * gripper_ctpt_distance
+                tot_penalty -= 10 * gripper_ctpt_distance
                 if gripper_ctpt_distance > threshold_gripper_distance:
-                    reward -= 300
-                    tot_penalty -= 300
+                    reward -= 10
+                    stop = True    
+                    tot_penalty -= 10
 
                 if distance < degree2radian(abs(task_degree) * task_succ_margin):  # bonus
                     if args.early_stop:
@@ -857,11 +881,15 @@ out_dir = os.path.join(args.out_dir,
                        'RL_%s_%d' % (args.action_type, trial_id))
 
 if os.path.exists(out_dir):
-    response = input('Out directory "%s" already exists, overwrite? (y/n) ' % out_dir)
-    if response != 'y' and response != 'Y':
-        sys.exit()
-    shutil.rmtree(out_dir)
-os.makedirs(out_dir)
+    if args.eval_only:
+        print('[EvalOnly] Using existing out_dir: %s' % out_dir, flush=True)
+    else:
+        response = input('Out directory "%s" already exists, overwrite? (y/n) ' % out_dir)
+        if response != 'y' and response != 'Y':
+            sys.exit()
+        shutil.rmtree(out_dir)
+if not os.path.exists(out_dir):
+    os.makedirs(out_dir)
 result_succ_dir = os.path.join(out_dir, 'result_succ_imgs')
 if not os.path.exists(result_succ_dir):
     os.mkdir(result_succ_dir)
@@ -873,8 +901,14 @@ trans_q = mp.Queue()
 epoch_q = mp.Queue()
 decay_q = mp.Queue()
 
+# eval_only + val_list 时必须单进程，才能按顺序遍历验证集
+num_processes = args.num_processes
+if args.eval_only and args.val_list is not None and num_processes != 1:
+    num_processes = 1
+    print('[EvalOnly] val_list 模式下使用 num_processes=1 以顺序遍历验证集', flush=True)
+
 processes = []
-for idx_process in range(args.num_processes):
+for idx_process in range(num_processes):
     p = mp.Process(target=run_an_RL, args=(idx_process, args, trans_q, epoch_q, decay_q, args.max_epoch))
     p.start()
     processes.append(p)
@@ -937,8 +971,44 @@ if args.state_axes_all:
 # RL
 replay_buffer_size = args.replay_buffer_size
 replay_buffer = ReplayBuffer(replay_buffer_size)
-td3 = TD3(replay_buffer, state_dim=state_dim, action_dim=action_dim, hidden_dim=hidden_dim, policy_target_update_interval=policy_target_update_interval, action_range=action_range, q_lr=args.q_lr, policy_lr=args.policy_lr, device=device, pred_world_xyz=args.pred_world_xyz, wp_rot=args.wp_rot).to(device)
-td3.train()
+td3 = TD3(
+    replay_buffer,
+    state_dim=state_dim,
+    action_dim=action_dim,
+    hidden_dim=hidden_dim,
+    policy_target_update_interval=policy_target_update_interval,
+    action_range=action_range,
+    q_lr=args.q_lr,
+    policy_lr=args.policy_lr,
+    device=device,
+    pred_world_xyz=args.pred_world_xyz,
+    wp_rot=args.wp_rot,
+).to(device)
+
+# 在 eval_only 模式下，从指定目录加载固定的 TD3 checkpoint，不再训练
+if args.eval_only:
+    assert args.RL_ckpt_dir is not None and args.RL_load_epoch is not None, \
+        "--eval_only 需要同时指定 --RL_ckpt_dir 和 --RL_load_epoch"
+    ckpt_path = os.path.join(args.RL_ckpt_dir, f"td3_{args.RL_load_epoch}")
+    print(f"[EvalOnly] Loading TD3 checkpoint from {ckpt_path}")
+    td3.load_model(path=ckpt_path)
+    td3.eval()
+else:
+    td3.train()
+
+# eval_only + val_list: 预加载验证集 shape 列表，并设置全局索引
+val_shapes = None
+eval_idx = 0
+if args.eval_only and args.val_list is not None:
+    val_shapes = []
+    with open(args.val_list, 'r') as f:
+        for line in f:
+            sid_cat = line.strip().split()
+            if len(sid_cat) != 2:
+                continue
+            sid, cat = sid_cat
+            val_shapes.append((sid, cat))
+    print(f"[EvalOnly] Loaded {len(val_shapes)} val shapes from {args.val_list}")
 
 # load dataset
 data_features = ['pcs', 'pc_pxids', 'pc_movables', 'gripper_img_target', 'gripper_direction_world', 'gripper_forward_direction_world',
@@ -994,17 +1064,19 @@ while True:
         for step_idx in range(len_episode):
             sar = transition_list[step_idx]
             cur_state, next_qpos, reward, next_state, stop = sar
-            replay_buffer.push(cur_state, next_qpos, reward, next_state, done=stop)
-            if len(replay_buffer) > batch_size:
-                for i in range(update_itr):
-                    loss = td3.update(batch_size, deterministic=DETERMINISTIC, eval_noise_scale=eval_noise_scale, reward_scale=reward_scale)
-                    tb_writer.add_scalar('q1_value_loss', loss[1].detach().cpu().numpy(), epoch * num_steps + step_idx)
-                    tb_writer.add_scalar('q2_value_loss', loss[2].detach().cpu().numpy(), epoch * num_steps + step_idx)
-                    if len(loss) == 4:
-                        tb_writer.add_scalar('policy_loss', loss[3].detach().cpu().numpy(), epoch * num_steps + step_idx)
+            # eval_only 模式下，仅使用 TD3 policy 生成动作，不再写入经验池或更新参数
+            if not args.eval_only:
+                replay_buffer.push(cur_state, next_qpos, reward, next_state, done=stop)
+                if len(replay_buffer) > batch_size:
+                    for i in range(update_itr):
+                        loss = td3.update(batch_size, deterministic=DETERMINISTIC, eval_noise_scale=eval_noise_scale, reward_scale=reward_scale)
+                        tb_writer.add_scalar('q1_value_loss', loss[1].detach().cpu().numpy(), epoch * num_steps + step_idx)
+                        tb_writer.add_scalar('q2_value_loss', loss[2].detach().cpu().numpy(), epoch * num_steps + step_idx)
+                        if len(loss) == 4:
+                            tb_writer.add_scalar('policy_loss', loss[3].detach().cpu().numpy(), epoch * num_steps + step_idx)
 
-        # HER
-        if args.use_HER:
+        # HER 仅在训练模式下启用
+        if args.use_HER and (not args.eval_only):
             init_target_part_qpos = out_info['start_target_part_qpos']
             sample_num = args.sample_num
             for i, transition in enumerate(transition_list):

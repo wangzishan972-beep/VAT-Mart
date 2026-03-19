@@ -273,7 +273,7 @@ if __name__ == '__main__':
     parser.add_argument('--no_true_false_equal', action='store_true', default=False, help='if make the true/false data loaded equally [default: False]')
 
     # training parameters
-    parser.add_argument('--epochs', type=int, default=10000)
+    parser.add_argument('--epochs', type=int, default=500)#default=10000
     parser.add_argument('--buffer_max_num', type=int, default=20000)
     parser.add_argument('--batch_size', type=int, default=32)
     parser.add_argument('--lr', type=float, default=0.001)
